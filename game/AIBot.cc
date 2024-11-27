@@ -87,6 +87,16 @@ struct PLAYER_NAME : public Player {
         return false;
     }
 
+    bool pos_ocupada_no_aliat(Pos p) {
+        if (pos_ocupada(p) and cell(p).owner != me()) return true;
+        return false;
+    }
+
+    bool pos_ocupada_no_aliat(int i, int j) {
+        if (pos_ocupada(i, j) and cell(i, j).owner != me()) return true;
+        return false;
+    }
+
     bool pos_conquerida(Pos p) {
         if (pos_valida(p) and cell(p).owner != me()) return true;
         return false;
@@ -160,13 +170,31 @@ struct PLAYER_NAME : public Player {
         return res;
     }
 
-    // Fem la cerca inversa per trobar la direccio inversa que hem de prendre
-    Dir aproparse(Pos p, Pos a) {
-        // Com la funcio es poc eficient, si tenim poc temps de CPU, utilitzem decidirDir
-        if (status(me()) >= 0.9) return decidirDir(p, a);
+    template <typename Func>
+    Dir buscar(Pos p, Func desti) {
         vector<vector<bool>> vist(60, vector<bool>(60, false));
+        // Guardem la direccio inicial
         queue<pair<Pos, Dir>> q;
-        q.push({a, (Dir)-1});
+        if (pos_valida(p + Down)) {
+            q.push({p + Down, Down});
+            vist[p.i + 1][p.j] = true;
+            if (desti(p + Down)) return Down;
+        }
+        if (pos_valida(p + Up)) {
+            q.push({p + Up, Up});
+            vist[p.i - 1][p.j] = true;
+            if (desti(p + Up)) return Up;
+        }
+        if (pos_valida(p + Right)) {
+            q.push({p + Right, Right});
+            vist[p.i][p.j + 1] = true;
+            if (desti(p + Right)) return Right;
+        }
+        if (pos_valida(p + Left)) {
+            q.push({p + Left, Left});
+            vist[p.i][p.j - 1] = true;
+            if (desti(p + Left)) return Left;
+        }
         vist[p.i][p.j] = true;
 
         while (not q.empty()) {
@@ -174,18 +202,29 @@ struct PLAYER_NAME : public Player {
             Dir d = q.front().second;
             q.pop();
 
-            vector<Pos> adj = {np + DR, np + UL, np + LD, np + RU, np + Down, np + Up, np + Right, np + Left};
             for (int i = 0; i < (int)dirs.size(); ++i) {
-                Pos adj_p = np + dirs[i];
-                if (adj_p == p) return inversDir(dirs[i]);
-                if (pos_valida(adj_p) and not vist[adj_p.i][adj_p.j]) {
-                    vist[adj_p.i][adj_p.j] = true;
-                    if (d == (Dir)-1) q.push({adj_p, dirs[i]});
-                    else q.push({adj_p, d});
+                Pos p_adj = np + dirs[i];
+                if (desti(p_adj)) return d;
+                if (pos_valida(p_adj) and not vist[p_adj.i][p_adj.j]) {
+                    vist[p_adj.i][p_adj.j] = true;
+                    q.push({p_adj, d});
                 }
             }
         }
         return (Dir)-1;
+    }
+
+    Dir aproparse(Pos p, Pos a) {
+        if (status(me()) >= 0.9) return decidirDir(p, a);
+        return buscar(p, [&](Pos p_adj) {return p_adj == a;});
+    }
+
+    Dir buscarLlibre(Pos p) {
+        return buscar(p, [&](Pos p_adj) {return cell(p_adj).book;});
+    }
+
+    Dir buscarEnemic(Pos p) {
+        return buscar(p, [&](Pos p_adj) {return pos_ocupada_no_aliat(p_adj);});
     }
 
     // p: posicio actual, a: posicio de la que es vol allunyar
@@ -216,42 +255,6 @@ struct PLAYER_NAME : public Player {
         }
         return (Dir)-1;
     }
-    
-    // Busca el llibre mes proper
-    void llibre(Pos p, Pos& res, int min_dist) {
-        vector<vector<bool>> vist(60, vector<bool>(60, false));
-        queue<pair<Pos, int>> q;
-        q.push({p, 0});
-        vist[p.i][p.j] = true;
-
-        while (not q.empty()) {
-            Pos np = q.front().first;
-            int dist = q.front().second;
-            q.pop();
-
-            if (dist > min_dist) return;
-            if (cell(np).book) {
-                res = np;
-                return;
-            }
-            vector<Pos> adj = {{np.i + 1, np.j}, {np.i - 1, np.j}, {np.i, np.j + 1}, {np.i, np.j - 1}};
-            for (int i = 0; i < (int)adj.size(); ++i) {
-                Pos adj_p = adj[i];
-                if (pos_buida(adj_p) and not vist[adj_p.i][adj_p.j]) {
-                    vist[adj_p.i][adj_p.j] = true;
-                    q.push({adj_p, dist + 1});
-                }
-            }
-        }
-    }
-
-    // Busca el llibre mes proper a la unitat y torna la direcció que hauria de prendre
-    Dir buscarLlibre(Pos p, int min_dist) {
-        Pos res = {-1, -1};
-        llibre(p, res, min_dist);
-        if (unit(cell(p).id).type == Wizard) return aproparse(p, res);
-        return decidirDirFantasmes(p, res);
-    }
 
     vector<int> makeSpell(const vector<int>& ingr) {
         int n = ingr.size();
@@ -273,7 +276,6 @@ struct PLAYER_NAME : public Player {
         }
         return res;
     }
-
 
     // Invaeix les posicions collindants sense pintar per la nostra casa, prioritja les ja pintades per altres cases
     Dir invairEspai(Pos p) {
@@ -326,15 +328,10 @@ struct PLAYER_NAME : public Player {
         return res;
     }
 
-/*
-    Dir atacar() {
-        return Down;
-    }
-*/
     virtual void play() {
         const int MIN_DIST_LLIBRE = 60;
         //vector<int> ws = wizards(me());
-        //for (int i = 0; i < (int)ws.size(); ++i) move(ws[i], aproparse(unit(ws[i]).pos, Pos(0,0)));
+        //for (int i = 0; i < (int)ws.size(); ++i) move(ws[i], buscarLlibre(unit(ws[i]).pos));
         
         vector<int> aprop = mesProperVold();
         for (int i = 0; i < (int)aprop.size(); ++i) move(aprop[i], allunyarse(unit(aprop[i]).pos, pos_voldemort()));
@@ -343,15 +340,15 @@ struct PLAYER_NAME : public Player {
         vector<int> ws = wizards(me());
 
         for (int i = 0; i < (int)ws.size(); ++i) {
-            Dir d = buscarLlibre(unit(ws[i]).pos, MIN_DIST_LLIBRE);
-            //if (d == (Dir)-1) d = atacar();
+            Dir d = buscarLlibre(unit(ws[i]).pos);
+            if (d == (Dir)-1) d = buscarEnemic(unit(ws[i]).pos);
             if (d == (Dir)-1) d = invairEspai(unit(ws[i]).pos);
             if (d != (Dir)-1) move(ws[i], d);
         }
         
         int g = ghost(me());
         if (unit(g).resting_rounds() == 0) spell(g, makeSpell(ingredients));
-        move(g, buscarLlibre(unit(g).pos, MIN_DIST_LLIBRE));
+        move(g, buscarLlibre(unit(g).pos));
         move(g, invairEspai(unit(g).pos));
 
     }
