@@ -6,26 +6,6 @@
  */
 #define PLAYER_NAME Tortilla
 
-// Inicio de prints ------------------------------------------------
-#include <fcntl.h>  // Para O_WRONLY y O_CREAT
-#include <unistd.h> // Para open(), write(), close()
-template <typename T>
-void prints(const T& message) {
-    const char* filename = "output.txt";
-    ostringstream oss;
-    oss << message;
-    string message_str = oss.str();  // Obtén el string resulta
-    // Abre el archivo en modo de escritura (O_WRONLY) y lo crea si no existe (O_CREAT)
-    int fd = open(filename, O_WRONLY | O_CREAT | O_APPEND, 0644); // 0644 es el permiso de archivo
-
-    // Escribe el mensaje en el archivo
-    write(fd, message_str.c_str(), message_str.size());
-
-    // Cierra el archivo
-    close(fd);
-}
-// Final de prints -------------------------------------------------
-
 struct PLAYER_NAME : public Player {
   /**
      * Factory: returns a new instance of this class.
@@ -173,29 +153,18 @@ struct PLAYER_NAME : public Player {
     template <typename Func>
     Dir buscar(Pos p, Func desti) {
         vector<vector<bool>> vist(60, vector<bool>(60, false));
-        // Guardem la direccio inicial
         queue<pair<Pos, Dir>> q;
-        if (pos_valida(p + Down)) {
-            q.push({p + Down, Down});
-            vist[p.i + 1][p.j] = true;
-            if (desti(p + Down)) return Down;
-        }
-        if (pos_valida(p + Up)) {
-            q.push({p + Up, Up});
-            vist[p.i - 1][p.j] = true;
-            if (desti(p + Up)) return Up;
-        }
-        if (pos_valida(p + Right)) {
-            q.push({p + Right, Right});
-            vist[p.i][p.j + 1] = true;
-            if (desti(p + Right)) return Right;
-        }
-        if (pos_valida(p + Left)) {
-            q.push({p + Left, Left});
-            vist[p.i][p.j - 1] = true;
-            if (desti(p + Left)) return Left;
-        }
         vist[p.i][p.j] = true;
+
+        for (int i = 0; i < (int)dirs.size(); ++i) {
+            Dir d = dirs[i];
+            Pos adj = p + d;
+            if (pos_valida(adj)) {
+                q.push({adj, d});
+                vist[adj.i][adj.j] = true;
+                if (desti(adj)) return d;
+            }
+        }
 
         while (not q.empty()) {
             Pos np = q.front().first;
@@ -204,8 +173,8 @@ struct PLAYER_NAME : public Player {
 
             for (int i = 0; i < (int)dirs.size(); ++i) {
                 Pos p_adj = np + dirs[i];
-                if (desti(p_adj)) return d;
                 if (pos_valida(p_adj) and not vist[p_adj.i][p_adj.j]) {
+                    if (desti(p_adj)) return d;
                     vist[p_adj.i][p_adj.j] = true;
                     q.push({p_adj, d});
                 }
@@ -215,7 +184,6 @@ struct PLAYER_NAME : public Player {
     }
 
     Dir aproparse(Pos p, Pos a) {
-        if (status(me()) >= 0.9) return decidirDir(p, a);
         return buscar(p, [&](Pos p_adj) {return p_adj == a;});
     }
 
@@ -225,6 +193,38 @@ struct PLAYER_NAME : public Player {
 
     Dir buscarEnemic(Pos p) {
         return buscar(p, [&](Pos p_adj) {return pos_ocupada_no_aliat(p_adj);});
+    }
+
+    // Busca el mag mes proper a un llibre, retorna la direccio del cami mes curt y m es la posicio del mag
+    // Si troba un enemic més aprop del llibre, retorna -1
+    Dir buscarMag(Pos p, Pos& m) {
+        vector<vector<bool>> vist(60, vector<bool>(60, false));
+        queue<pair<Pos, int>> q;
+        q.push({p, 0});
+        vist[p.i][p.j] = true;
+        int min_dist = 60;
+        Dir res = (Dir)-1;
+        while (not q.empty()) {
+            Pos np = q.front().first;
+            int dist = q.front().second;
+            q.pop();
+
+            for (int i = 0; i < (int)dirs.size() and dist <= min_dist; ++i) {
+                Pos adj_p = np + dirs[i];
+                if (pos_ocupada(adj_p)) {
+                    min_dist = dist;
+                    if (pos_ocupada_aliat(adj_p)) {
+                        res = inversDir(dirs[i]);
+                        m = adj_p;
+                    } 
+                }
+                else if (pos_valida(adj_p) and not vist[adj_p.i][adj_p.j]) {
+                    vist[adj_p.i][adj_p.j] = true;
+                    q.push({adj_p, dist + 1});
+                }
+            }
+        }
+        return res;
     }
 
     // p: posicio actual, a: posicio de la que es vol allunyar
@@ -315,9 +315,8 @@ struct PLAYER_NAME : public Player {
                 else if (d == dist) res.push_back(id);
             }
             if (res.empty()) {
-                vector<Pos> adj = {np + DR, np + UL, np + LD, np + RU, np + Down, np + Up, np + Right, np + Left};
-                for (int i = 0; i < (int)adj.size(); ++i) {
-                    Pos adj_p = adj[i];
+                for (int i = 0; i < (int)dirsFantasmes.size(); ++i) {
+                    Pos adj_p = np + dirsFantasmes[i];
                     if (pos_valida(adj_p) and not vist[adj_p.i][adj_p.j]) {
                         vist[adj_p.i][adj_p.j] = true;
                         q.push({adj_p, d + 1});
@@ -328,20 +327,34 @@ struct PLAYER_NAME : public Player {
         return res;
     }
 
+    vector<Pos> cercaLlibres() {
+        vector<Pos> res;
+        for (int i = 0; i < 60; ++i) {
+            for (int j = 0; j < 60; ++j) {
+                if (cell(i, j).book) res.push_back(Pos(i, j));
+            }
+        }
+        return res;
+    }
+
     virtual void play() {
         const int MIN_DIST_LLIBRE = 60;
-        //vector<int> ws = wizards(me());
-        //for (int i = 0; i < (int)ws.size(); ++i) move(ws[i], buscarLlibre(unit(ws[i]).pos));
         
         vector<int> aprop = mesProperVold();
         for (int i = 0; i < (int)aprop.size(); ++i) move(aprop[i], allunyarse(unit(aprop[i]).pos, pos_voldemort()));
+
+        vector<Pos> llibres = cercaLlibres();
+        for (int i = 0; i < (int)llibres.size(); ++i) {
+            Pos m(-1,-1);
+            Dir d = buscarMag(llibres[i], m);
+            if (d != (Dir)-1 and m != Pos(-1,-1)) move(cell(m).id, d);
+        }
 
         vector<int> ingredients = spell_ingredients();
         vector<int> ws = wizards(me());
 
         for (int i = 0; i < (int)ws.size(); ++i) {
-            Dir d = buscarLlibre(unit(ws[i]).pos);
-            if (d == (Dir)-1) d = buscarEnemic(unit(ws[i]).pos);
+            Dir d = buscarEnemic(unit(ws[i]).pos);
             if (d == (Dir)-1) d = invairEspai(unit(ws[i]).pos);
             if (d != (Dir)-1) move(ws[i], d);
         }
