@@ -4,7 +4,7 @@
  * Write the name of your player and save this file
  * with the same name and .cc extension.
  */
-#define PLAYER_NAME BigTortilla
+#define PLAYER_NAME BigTortilla3
 
 struct PLAYER_NAME : public Player {
   /**
@@ -26,6 +26,19 @@ struct PLAYER_NAME : public Player {
     int punts_conquerir = points_per_owned_cell();
     int punts_atacar = points_for_converting_wizard();
     int força_llibre = book_magic_strength();
+
+    struct Info {
+        Pos pos;
+        Dir dir;
+        int dist;
+        int punts;
+    };
+    struct Cmp {
+        bool operator()(const Info& a, const Info& b) const {
+            if (a.dist != b.dist) return a.dist > b.dist; // distancies petites
+            return a.punts < b.punts; // altes puntuacions
+        }
+    };
 
     /**
      * Play method, invoked once per each round.
@@ -187,17 +200,17 @@ struct PLAYER_NAME : public Player {
 
     template <typename Func>
     Dir buscar(Pos p, Func desti, int min_dist) {
-        struct info {
+        struct Info {
             Pos pos;
             Dir dir;
             int dist;
             int punts;
         };
-        auto cmp = [](const info& a, const info& b) {
+        auto cmp = [](const Info& a, const Info& b) {
             if (a.dist != b.dist) return a.dist > b.dist; // distancies petites
             return a.punts < b.punts; // altes puntuacions
         };
-        priority_queue<info, vector<info>, decltype(cmp)> q(cmp);
+        priority_queue<Info, vector<Info>, decltype(cmp)> q(cmp);
         q.push({p, (Dir)-1, 0, 0});
 
         vector<vector<bool>> vist(60, vector<bool>(60, false));
@@ -265,23 +278,17 @@ struct PLAYER_NAME : public Player {
 
     // Busca el mag mes proper a un llibre, retorna la direccio del cami mes curt y m es la posicio del mag
     // Si troba un enemic més aprop del llibre, retorna -1
-    Dir buscarMag(Pos p, Pos& m) {
-        struct info {
-            Pos pos;
-            int dist;
-            int punts;
-        };
-        auto cmp = [](const info& a, const info& b) {
-            if (a.dist != b.dist) return a.dist > b.dist; // distancies petites
-            return a.punts < b.punts; // altes puntuacions
-        };
-        priority_queue<info, vector<info>, decltype(cmp)> q(cmp);
-        q.push({p, 0, 0});
+
+
+    Info buscarMag(Pos p) {
+        Cmp cmp;
+        priority_queue<Info, vector<Info>, decltype(cmp)> q(cmp);
+        q.push({p, (Dir)-1, 0, 0});
 
         vector<vector<bool>> vist(60, vector<bool>(60, false));
         vist[p.i][p.j] = true;
         int min_dist = 60;
-        Dir res = (Dir)-1;
+        Info res = {p, (Dir)-1, 0, 0};
         while (not q.empty()) {
             Pos pos = q.top().pos;
             int dist = q.top().dist;
@@ -294,14 +301,13 @@ struct PLAYER_NAME : public Player {
                 if (pos_ocupada(np) and not vist[np.i][np.j]) {
                     min_dist = dist; // min_dist sempre es <= dist
                     if (pos_ocupada_mag_aliat(np)) {
-                        res = inversDir(dirs[i]);
-                        m = np;
+                        res = {np, inversDir(dirs[i]), dist + 1, punts + puntsPos(np)};
                     } 
                 }
                 else if (pos_valida(np) and not vist[np.i][np.j]) {
                     vist[np.i][np.j] = true;
                     punts += puntsPos(np);
-                    q.push({np, dist + 1, punts});
+                    q.push({np, inversDir(dirs[i]), dist + 1, punts});
                 }
             }
         }
@@ -407,8 +413,6 @@ struct PLAYER_NAME : public Player {
     }
 
     virtual void play() {
-        const int MIN_DIST_LLIBRE = 60;
-        
         // Ens allunyem de voldemort
         vector<int> aprop = mesProperVold();
         for (int i = 0; i < (int)aprop.size(); ++i) move(aprop[i], allunyarse(unit(aprop[i]).pos, pos_voldemort()));
@@ -432,12 +436,17 @@ struct PLAYER_NAME : public Player {
 
         // Enviem al mag mes proper a per els llibres
         vector<Pos> llibres = cercaLlibres();
+        Cmp cmp;
+        priority_queue<Info, vector<Info>, decltype(cmp)> prioritats(cmp); // Prioritzem els llibres que estan més aprop 
         for (int i = 0; i < (int)llibres.size(); ++i) {
-            Pos m(-1,-1);
-            Dir d = buscarMag(llibres[i], m);
-            if (d != (Dir)-1 and m != Pos(-1,-1)) move(cell(m).id, d);
+            Info inf = buscarMag(llibres[i]);
+            if (inf.dir != (Dir)-1 and inf.pos != Pos(-1,-1)) prioritats.push(inf);
         }
-
+        for (int i = 0; i < (int)prioritats.size(); ++i) {
+            Info inf = prioritats.top();
+            move(cell(inf.pos).id, inf.dir);
+            prioritats.pop();
+        }
         // Si no tenim cap enemic al costat ni som els mes propers a un llibre
         for (int i = 0; i < (int)ws.size(); ++i) {
             Pos p = unit(ws[i]).pos;
