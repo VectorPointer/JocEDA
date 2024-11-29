@@ -109,55 +109,17 @@ struct PLAYER_NAME : public Player {
         return (Dir)-1;
     }
 
-    // Si et vols allunyar posa la teva posició a pos b
-    Dir decidirDir(Pos a, Pos b) {
-        Dir res = (Dir)-1;
-        int di = a.i - b.i;
-        int dj = a.j - b.j;
-        if (di < 0 and dj < 0) {
-            if (abs(di) > abs(dj)) res = Down;
-            else res = Right;
-        }
-        else if (di > 0 and dj < 0) {
-            if (abs(di) > abs(dj)) res = Up;
-            else res = Right;
-        }
-        else if (di < 0 and dj > 0) {
-            if (abs(di) > abs(dj)) res = Down;
-            else res = Left;
-        }
-        else if (di > 0 and dj > 0) {
-            if (abs(di) > abs(dj)) res = Up;
-            else res = Left;
-        }
-        return res;
-    }
-
-    // Si et vols apropar posa la teva posició a pos a
-    // Si et vols allunyar posa la teva posició a pos b
-    Dir decidirDirFantasmes(Pos a, Pos b) {
-        Dir res = (Dir)-1;
-        int di = a.i - b.i;
-        int dj = a.j - b.j;
-        if (di < 0 and dj < 0 and pos_buida(a + DR)) res = DR;
-        else if (di > 0 and dj < 0 and pos_buida(a + LD)) res = LD;
-        else if (di < 0 and dj > 0 and pos_buida(a + RU)) res = RU;
-        else if (di > 0 and dj > 0 and pos_buida(a + UL)) res = UL;
-        else if (dj < 0 and pos_buida(a + Right)) res = Right;
-        else if (dj > 0 and pos_buida(a + Left)) res = Left;
-        else if (di < 0 and pos_buida(a + Down)) res = Down;
-        else if (di > 0 and pos_buida(a + Up)) res = Up;
-        return res;
-    }
-
     template <typename Func>
     Dir buscar(Pos p, Func desti) {
         vector<vector<bool>> vist(60, vector<bool>(60, false));
         queue<pair<Pos, Dir>> q;
         vist[p.i][p.j] = true;
+        const vector<Dir>* v;
+        if (unit(cell(p).id).type == Ghost) v = &dirsFantasmes;
+        else v = &dirs;
 
-        for (int i = 0; i < (int)dirs.size(); ++i) {
-            Dir d = dirs[i];
+        for (int i = 0; i < (int)v->size(); ++i) {
+            Dir d = (*v)[i];
             Pos adj = p + d;
             if (pos_valida(adj)) {
                 q.push({adj, d});
@@ -171,14 +133,15 @@ struct PLAYER_NAME : public Player {
             Dir d = q.front().second;
             q.pop();
 
-            for (int i = 0; i < (int)dirs.size(); ++i) {
-                Pos p_adj = np + dirs[i];
+            for (int i = 0; i < (int)dirsFantasmes.size(); ++i) {
+                Pos p_adj = np + dirsFantasmes[i];
                 if (pos_valida(p_adj) and not vist[p_adj.i][p_adj.j]) {
                     if (desti(p_adj)) return d;
                     vist[p_adj.i][p_adj.j] = true;
                     q.push({p_adj, d});
                 }
             }
+            
         }
         return (Dir)-1;
     }
@@ -279,12 +242,14 @@ struct PLAYER_NAME : public Player {
 
     // Invaeix les posicions collindants sense pintar per la nostra casa, prioritja les ja pintades per altres cases
     Dir invairEspai(Pos p) {
-        for (int j = 0; j < (int)dirs.size(); ++j) {
-            Dir d = dirs[j];
+        const vector<Dir>* v;
+        if (unit(cell(p).id).type == Ghost) v = &dirsFantasmes;
+        else v = &dirs;
+        for (int j = 0; j < (int)v->size(); ++j) {
+            Dir d = (*v)[j];
             Pos np = p + d;
             if (pos_no_conquerida(np)) {
-                if (unit(cell(p).id).type == Wizard) return aproparse(p, np);
-                return decidirDirFantasmes(p, np);
+                return aproparse(p, np);
             }
         }
         return (Dir)-1;
@@ -343,14 +308,20 @@ struct PLAYER_NAME : public Player {
         vector<int> aprop = mesProperVold();
         for (int i = 0; i < (int)aprop.size(); ++i) move(aprop[i], allunyarse(unit(aprop[i]).pos, pos_voldemort()));
 
+
+        vector<int> ingredients = spell_ingredients();
+        int g = ghost(me());
+        if (unit(g).resting_rounds() == 0) spell(g, makeSpell(ingredients));
+        Dir dg = buscarLlibre(unit(g).pos);
+        if (dg == (Dir)-1) dg = invairEspai(unit(g).pos);
+        if (dg != (Dir)-1) move(g, dg);
+
         vector<Pos> llibres = cercaLlibres();
         for (int i = 0; i < (int)llibres.size(); ++i) {
             Pos m(-1,-1);
             Dir d = buscarMag(llibres[i], m);
             if (d != (Dir)-1 and m != Pos(-1,-1)) move(cell(m).id, d);
         }
-
-        vector<int> ingredients = spell_ingredients();
         vector<int> ws = wizards(me());
 
         for (int i = 0; i < (int)ws.size(); ++i) {
@@ -359,10 +330,6 @@ struct PLAYER_NAME : public Player {
             if (d != (Dir)-1) move(ws[i], d);
         }
         
-        int g = ghost(me());
-        if (unit(g).resting_rounds() == 0) spell(g, makeSpell(ingredients));
-        move(g, buscarLlibre(unit(g).pos));
-        move(g, invairEspai(unit(g).pos));
 
     }
 };
