@@ -265,7 +265,8 @@ struct PLAYER_NAME : public Player {
     }
 
     Dir buscarEnemic(Pos p, int min_dist) {
-        return buscar(p, [&](Pos p_adj) {return pos_ocupada_mag_enemic(p_adj);}, min_dist);
+        return buscar(p, [&](Pos p_adj) {return pos_ocupada_mag_enemic(p_adj) and unit(cell(p_adj).id).type != Ghost and 
+        (magic_strength(cell(p_adj).owner) < magic_strength(me()));}, min_dist);
     }
 
 
@@ -421,7 +422,8 @@ struct PLAYER_NAME : public Player {
         // Si puede, el fantasma usa el hechizo
         vector<int> ingredients = spell_ingredients();
         int g = ghost(me());
-        if (unit(g).resting_rounds() == 0 and round() < num_rounds() - 50 and round() > rounds_spell_resting_ghost()) spell(g, makeSpell(ingredients));
+        if (unit(g).resting_rounds() == 0 and round() < num_rounds() - 50 and 
+        round() > rounds_spell_resting_ghost()) spell(g, makeSpell(ingredients));
         Dir dg = buscarLlibre(unit(g).pos);
         if (dg == (Dir)-1) dg = invairEspai(unit(g).pos);
         if (dg != (Dir)-1) move(g, dg);
@@ -451,6 +453,7 @@ struct PLAYER_NAME : public Player {
         for (int i = 0; i < (int)ws.size(); ++i) {
             Pos p = unit(ws[i]).pos;
             Dir d = buscarEnemic(p, 10);
+            if (d == (Dir)-1) d = buscarLlibre(p);
             if (d == (Dir)-1) d = invairEspai(p);
             if (d == (Dir)-1) d = moviment_restant(p);
             if (d != (Dir)-1) move(ws[i], d);
