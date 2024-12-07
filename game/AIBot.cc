@@ -4,7 +4,7 @@
  * Write the name of your player and save this file
  * with the same name and .cc extension.
  */
-#define PLAYER_NAME BigTortilla5
+#define PLAYER_NAME BigTortilla6
 
 struct PLAYER_NAME : public Player {
   /**
@@ -22,11 +22,13 @@ struct PLAYER_NAME : public Player {
     // Primer les diagonals per maximitzar distancia
     const vector<Dir> dirsFantasmes = {Up, UL, Left, LD, Down, DR, Right, RU};
     const vector<Dir> dirs = {Up, Down, Left, Right};
+    map<Pos, int> dist_llibre;
     
     int punts_conquerir = points_per_owned_cell();
     int punts_atacar = points_for_converting_wizard();
     int força_llibre = book_magic_strength();
 
+    // Pos, Dir, Dist, Punts
     struct Info {
         Pos pos;
         Dir dir;
@@ -49,28 +51,13 @@ struct PLAYER_NAME : public Player {
         return false;
     }
 
-    bool pos_valida(int i, int j) {
-        if (pos_ok(i, j) and cell(i, j).type != Wall) return true;
-        return false;
-    }
-
     bool pos_buida(Pos p) {
         if (pos_valida(p) and cell(p).id == -1) return true;
         return false;
     }
 
-    bool pos_buida(int i, int j) {
-        if (pos_valida(i, j) and cell(i, j).id == -1) return true;
-        return false;
-    }
-
     bool pos_ocupada(Pos p) {
         if (pos_valida(p) and cell(p).id != -1) return true;
-        return false;
-    }
-    
-    bool pos_ocupada(int i, int j) {
-        if (pos_valida(i, j) and cell(i, j).id != -1) return true;
         return false;
     }
 
@@ -79,18 +66,8 @@ struct PLAYER_NAME : public Player {
         return false;
     }
 
-    bool pos_ocupada_aliat(int i, int j) {
-        if (pos_ocupada(i, j) and cell(i, j).owner == me()) return true;
-        return false;
-    }
-
     bool pos_ocupada_mag_aliat(Pos p) {
         if (pos_ocupada_aliat(p) and unit(cell(p).id).type == Wizard) return true;
-        return false;
-    }
-
-    bool pos_ocupada_mag_aliat(int i, int j) {
-        if (pos_ocupada_aliat(i, j) and unit(cell(i, j).id).type == Wizard) return true;
         return false;
     }
 
@@ -99,18 +76,8 @@ struct PLAYER_NAME : public Player {
         return false;
     }
 
-    bool pos_ocupada_enemic(int i, int j) {
-        if (pos_ocupada(i, j) and cell(i, j).owner != me()) return true;
-        return false;
-    }
-
     bool pos_ocupada_mag_enemic(Pos p) {
         if (pos_ocupada_enemic(p) and unit(cell(p).id).type == Wizard) return true;
-        return false;
-    }
-
-    bool pos_ocupada_mac_enemic(int i, int j) {
-        if (pos_ocupada_enemic(i, j) and unit(cell(i, j).id).type == Wizard) return true;
         return false;
     }
 
@@ -119,72 +86,72 @@ struct PLAYER_NAME : public Player {
         return false;
     }
 
-    bool pos_conquerida(int i, int j) {
-        if (pos_valida(i, j) and cell(i, j).owner != me()) return true;
-        return false;
-    }
-
     bool pos_no_conquerida(Pos p) {
         if (pos_valida(p) and cell(p).owner == -1) return true;
         return false;
     }
 
-    bool pos_no_conquerida(int i, int j) {
-        if (pos_valida(i, j) and cell(i, j).owner == -1) return true;
-        return false;
-    }
-
     Dir inversDir(Dir d) {
-        if (d == Down) return Up;
-        if (d == Up) return Down;
-        if (d == Left) return Right;
-        if (d == Right) return Left;
-        if (d == UL) return DR;
-        if (d == DR) return UL;
-        if (d == LD) return RU;
-        if (d == RU) return LD;
-        return (Dir)-1;
-    }
-
-    bool pos_adjacent_voldemort(Pos p) {
-        Pos vold = pos_voldemort();
-        if (p == vold) return true;
-        for (int i = 0; i < (int)dirsFantasmes.size(); ++i) {
-            if (p + dirsFantasmes[i] == vold) return true;
+        switch (d) {
+            case Up: return Down;
+            case Down: return Up;
+            case Left: return Right;
+            case Right: return Left;
+            case UL: return DR;
+            case DR: return UL;
+            case LD: return RU;
+            case RU: return LD;
+            default: return (Dir)-1;
         }
-        return false;
     }
 
     // Ens torna la direccio a la que tenim un enemic adjacent si no te el doble de força que nosaltres
     Dir pos_adjacent_enemic(Pos p) {
         for (int i = 0; i < (int)dirs.size(); ++i) {
-            Pos p_adj = p + dirs[i];
+            Dir d = dirs[i];
+            Pos p_adj = p + d;
             if (pos_ocupada_enemic(p_adj)){
                 int f = magic_strength(me());
                 int f2 = magic_strength(cell(p_adj).owner);
-                if (2*f > f2) return dirs[i];
+                if (f2 > 2*f) return inversDir(d);
+                return d;
             } 
         }
         return (Dir)-1;
     }
 
-    int puntsPos(Pos p) {
-        Cell c = cell(p);
+    int pos_propera_voldemort(Pos p) {
+        int res = -60;
+        int dist = calcular_distancia(p, pos_voldemort());
+        if (dist == 0) return -999; 
+        return res/dist;
+    }
+
+    // Posicio a la que anem y posicio de la que venim
+    int puntsPos(Pos a, Pos p) {
+        Cell c = cell(a);
+        int punts = pos_propera_voldemort(a);
         // Donem punts a obtenir llibres per poder obtenir mes força-> obtenir mes punts en batalles
-        if (c.book) return força_llibre;
-        if (pos_ocupada_enemic(p)) {
-            if (unit(cell(p).id).type == Ghost) return (rounds_spell_resting_ghost() - unit(cell(p).id).resting_rounds())/20;
-            int f = magic_strength(me());
-            int f2 = magic_strength(c.owner);
-            if (f > 2*f2) return punts_atacar;
-            if (2*f < f2) return -punts_atacar;
-            return punts_atacar*(0.3+0.7*(f/(f+f2)));
+        if (c.book) return força_llibre + punts;
+        if (pos_ocupada_enemic(a)) {
+            if (unit(cell(p).id).type == Wizard) {
+                if (unit(cell(a).id).type == Ghost) return (rounds_spell_resting_ghost() - unit(cell(a).id).resting_rounds())/20 + punts;
+                int f = magic_strength(me());
+                int f2 = magic_strength(c.owner);
+                if (f > 2*f2) return punts_atacar + punts;
+                if (2*f < f2) return -punts_atacar + punts;
+                return punts_atacar*(0.3+0.7*(f/(f+f2))) + punts;
+            }
+            else return -(rounds_spell_resting_ghost() - unit(cell(p).id).resting_rounds()) + punts;
+            
         }
-        if (pos_ocupada_aliat(p)) return -20;
-        if (pos_conquerida(p)) return 2* punts_conquerir;
-        if (pos_no_conquerida(p)) return punts_conquerir;
-        if (pos_adjacent_voldemort(p)) return -999;
-        return 0;
+        if (pos_ocupada_aliat(a))  {
+            if (unit(cell(a).id).is_in_conversion_process()) return punts_atacar + punts;
+            return -20 + punts;
+        }
+        if (pos_conquerida(a)) return 2* punts_conquerir + punts;
+        if (pos_no_conquerida(a)) return punts_conquerir + punts;
+        return punts;
     }
 
     Dir moviment_restant(Pos p) {
@@ -199,17 +166,10 @@ struct PLAYER_NAME : public Player {
     }
 
     template <typename Func>
-    Dir buscar(Pos p, Func desti, int min_dist) {
-        struct Info {
-            Pos pos;
-            Dir dir;
-            int dist;
-            int punts;
-        };
-        auto cmp = [](const Info& a, const Info& b) {
-            if (a.dist != b.dist) return a.dist > b.dist; // distancies petites
-            return a.punts < b.punts; // altes puntuacions
-        };
+    // p: posicio inicial, desti: condicio de la casella que busquem, min_dist: distancia minima a la que s'ha de complir la condicio
+    // Info: pos: posicio final, dir: direccio inicial, dist: distancia, punts
+    Info buscar(Pos p, Func desti, int min_dist) {
+        Cmp cmp;
         priority_queue<Info, vector<Info>, decltype(cmp)> q(cmp);
 
         vector<vector<bool>> vist(60, vector<bool>(60, false));
@@ -222,10 +182,11 @@ struct PLAYER_NAME : public Player {
         for (int i = 0; i < (int)v->size(); ++i) {
             Dir d = (*v)[i];
             Pos adj = p + d;
-            if (pos_buida(adj) or (pos_valida(adj) and unit(cell(p).id).type != Ghost)) {
-                q.push({adj, d, 0, 0});
+            if (pos_buida(adj) or (pos_ocupada_mag_enemic(adj) and unit(cell(p).id).type != Ghost)) {
+                Info inf = {adj, d, 1, puntsPos(adj, p)};
+                q.push(inf);
                 vist[adj.i][adj.j] = true;
-                if (desti(adj)) return d;
+                if (desti(adj)) return inf;
             }
         }
 
@@ -236,77 +197,59 @@ struct PLAYER_NAME : public Player {
             int punts = q.top().punts;
             q.pop();
 
-            if (dist > min_dist) return (Dir)-1;
+            if (dist > min_dist) return {Pos(-1, -1), (Dir)-1, 0, 0};
             for (int i = 0; i < (int)v->size(); ++i) {
                 Pos np = pos + (*v)[i];
-                if (pos_valida(np) and not vist[np.i][np.j]) {
-                    if (desti(np)) return dir;
+                if ((pos_buida(np) or (pos_valida(np) and unit(cell(p).id).type != Ghost)) and not vist[np.i][np.j]) {
+                    Info inf = {np, dir, dist + 1, punts + puntsPos(np, p)/(dist + 1)};
+                    if (desti(np)) return inf;
                     vist[np.i][np.j] = true;
-                    punts += puntsPos(np);
-                    q.push({np, dir, dist + 1, punts});
+                    q.push(inf);
                 }
             }
             
         }
-        return (Dir)-1;
+        return {Pos(-1, -1), (Dir)-1, 0, 0};
     }
 
     Dir aproparse(Pos p, Pos a) {
-        Dir d = buscar(p, [&](Pos p_adj) {return p_adj == a;}, 60);
+        Dir d = buscar(p, [&](Pos p_adj) {return p_adj == a;}, 60).dir;
         if (pos_buida(p + d)) return d;
         return (Dir)-1;
     }
 
     Dir buscarLlibre(Pos p, int min_dist = 60) {
-        Dir d = buscar(p, [&](Pos p_adj) {return cell(p_adj).book;}, min_dist);
+        Dir d = buscar(p, [&](Pos p_adj) {return cell(p_adj).book;}, min_dist).dir;
         if (pos_buida(p + d)) return d;
         return (Dir)-1;
     }
 
     Dir buscarEnemic(Pos p, int min_dist = 60, double fenem = 1) {
         return buscar(p, [&](Pos p_adj) {return pos_ocupada_mag_enemic(p_adj) and unit(cell(p_adj).id).type != Ghost and 
-        (magic_strength(cell(p_adj).owner)*fenem < magic_strength(me()));}, min_dist);
+        (magic_strength(cell(p_adj).owner)*fenem < magic_strength(me()));}, min_dist).dir;
     }
 
+    // Si li treu el llibre a un altre mag, la posicio del mag al que se li treu el llibre es retorna a p
+    // llibres: mapa de llibres sent buscats, p: mag buscant llibre
+    void buscarMesProperLlibre(map<Pos, Info>& llibres, Pos& p_mag, int min_dist = 60) {
+        Info info = buscar(p_mag, [&](Pos p_adj) {return cell(p_adj).book;}, min_dist);
+        Pos p_llibre = info.pos;
+        info.pos = p_mag;
+        map<Pos, Info>::iterator it = llibres.find(p_llibre);    // Busquem la posicio del llibre en el map
+        if (it == llibres.end()) llibres[p_llibre] = info;
+        else if (info.dist < it->second.dist) {      // Si la distancia nova es mes petita que la vella, ens quedem amb la nova
+            p_mag = it->second.pos;     // Guardem la posicio del mag antic en p_mag
+            it->second = info;
+            return;
+        }
+        p_mag = Pos(-1, -1);
+    }
 
     // Invaeix les posicions collindants sense pintar per la nostra casa, prioritja les ja pintades per altres cases
     Dir invairEspai(Pos p, int min_dist = 60) {
-        Dir d = buscar(p, [&](Pos p_adj) {return pos_no_conquerida(p_adj) or pos_conquerida(p_adj);}, min_dist);
+        Dir d = buscar(p, [&](Pos p_adj) {return pos_no_conquerida(p_adj) or pos_conquerida(p_adj);}, min_dist).dir;
         if (pos_buida(p + d)) return d;
         return (Dir)-1;
-    }
-
-    // Busca el mag mes proper a un llibre, retorna la direccio del cami mes curt y m es la posicio del mag
-    // Si troba un enemic més aprop del llibre, retorna -1
-    Info buscarMag(Pos p) {
-        Cmp cmp;
-        priority_queue<Info, vector<Info>, decltype(cmp)> q(cmp);
-        q.push({p, (Dir)-1, 0, 0});
-
-        vector<vector<bool>> vist(60, vector<bool>(60, false));
-        vist[p.i][p.j] = true;
-        int min_dist = 60;
-        Info res = {p, (Dir)-1, 0, 0};
-        while (not q.empty()) {
-            Pos pos = q.top().pos;
-            int dist = q.top().dist;
-            int punts = q.top().punts;
-            q.pop();
-
-            if (dist > min_dist) return res;
-            for (int i = 0; i < (int)dirs.size(); ++i) {
-                Pos np = pos + dirs[i];
-                if (pos_ocupada(np) and not vist[np.i][np.j]) {
-                    min_dist = dist; // min_dist sempre es <= dist
-                    if (pos_ocupada_mag_aliat(np)) res = {np, inversDir(dirs[i]), dist + 1, punts + puntsPos(np)};
-                }
-                else if (pos_valida(np) and not vist[np.i][np.j]) {
-                    vist[np.i][np.j] = true;
-                    q.push({np, inversDir(dirs[i]), dist + 1, punts + puntsPos(np)});
-                }
-            }
-        }
-        return res;
     }
 
     // p: posicio actual, a: posicio de la que es vol allunyar
@@ -401,22 +344,14 @@ struct PLAYER_NAME : public Player {
         return res;
     }
 
-    vector<Pos> cercaLlibres() {
-        vector<Pos> res;
-        for (int i = 0; i < 60; ++i) {
-            for (int j = 0; j < 60; ++j) {
-                if (cell(i, j).book) res.push_back(Pos(i, j));
-            }
-        }
-        return res;
+    int calcular_distancia(Pos p, Pos a) {
+        return abs(p.i - a.i) + abs(p.j - a.j); 
     }
 
     virtual void play() {
         // Ens allunyem de voldemort
         vector<int> aprop = mesProperVold();
         for (int i = 0; i < (int)aprop.size(); ++i) move(aprop[i], allunyarse(unit(aprop[i]).pos, pos_voldemort()));
-        //for (int i = 0; i < (int)aprop.size(); ++i) cerr << unit(aprop[i]).pos << ' ';
-
 
         // Si puede, el fantasma usa el hechizo
         vector<int> ingredients = spell_ingredients();
@@ -428,36 +363,34 @@ struct PLAYER_NAME : public Player {
         if (dg != (Dir)-1) move(g, dg);
 
         vector<int> ws = wizards(me());
+        // Si tenim un enemic al costat, ataquem (excepte que ens dobli la força)
         for (int i = 0; i < (int)ws.size(); ++i) {
-            // Si tenim un enemic al costat, ataquem (excepte que ens dobli la força)
             Dir d = pos_adjacent_enemic(unit(ws[i]).pos);
             if (d != (Dir)-1) move(ws[i], d);
         }
-
-        // Enviem al mag mes proper a per els llibres
-        vector<Pos> llibres = cercaLlibres();
-        Cmp cmp;
-        priority_queue<Info, vector<Info>, decltype(cmp)> prioritats(cmp); // Prioritzem els llibres que estan més aprop 
-        for (int i = 0; i < (int)llibres.size(); ++i) {
-            Info inf = buscarMag(llibres[i]);
-            if (inf.dir != (Dir)-1 and inf.pos != Pos(-1,-1)) prioritats.push(inf);
+        // Mapa dels llibres que estan sent buscats
+        // first: posicio del llibre, second: pos: posicio del mag, dir: direccio inicial, dist: distancia, punts
+        map<Pos, Info> llibres;
+        // Set dels mags que necesiten llibre
+        set<Pos> mags;
+        for (int i = 0; i < (int)ws.size(); ++i) mags.insert(unit(ws[i]).pos);
+        while (not mags.empty() and (int)llibres.size() <= num_ini_books()) {
+            Pos p = *mags.begin();
+            buscarMesProperLlibre(llibres, p);
+            if (p != Pos(-1, -1)) mags.insert(p);
+            mags.erase(mags.begin());
         }
-        for (int i = 0; i < (int)prioritats.size(); ++i) {
-            Info inf = prioritats.top();
-            move(cell(inf.pos).id, inf.dir);
-            prioritats.pop();
-        }
-        
-        // Si no tenim cap enemic al costat ni som els mes propers a un llibre
+        for (map<Pos, Info>::iterator it = llibres.begin(); it != llibres.end(); ++it) move(cell(it->second.pos).id, it->second.dir);
+        // Moviments restants
         for (int i = 0; i < (int)ws.size(); ++i) {
             Pos p = unit(ws[i]).pos;
-            Dir d = buscarEnemic(p, 3, 2);
-            if (d == (Dir)-1) d = buscarLlibre(p);
-            if (d == (Dir)-1) d = invairEspai(p);
-            if (d == (Dir)-1) d = moviment_restant(p);
-            if (d != (Dir)-1) move(ws[i], d);
+            if (llibres.find(p) == llibres.end()) {
+                Dir d = buscarEnemic(p);
+                if (d == (Dir)-1) invairEspai(p);
+                if (d == (Dir)-1) buscarLlibre(p);
+                if (d != (Dir)-1) move(ws[i], d);
+            }
         }
-
     }
 };
 
